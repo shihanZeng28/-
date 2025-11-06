@@ -1,0 +1,143 @@
+library(ggplot2)
+library(dplyr)
+library(akima)
+library(fields)
+library(RColorBrewer)
+library(patchwork)      # ✅ 替代 grid.arrange
+library(extrafont)      # ✅ 若使用 Times New Roman
+
+# 可视化统一参数
+font_size <- 22
+create_fill_scale <- function(data) {
+  scale_fill_gradientn(
+    colors = rev(brewer.pal(11, "RdYlBu")),
+    limits = range(data$LST, na.rm = TRUE),
+    name = "LST (°C)",
+    na.value = "white",
+    guide = guide_colorbar(
+      barheight = unit(16, "lines"),
+      barwidth = unit(1, "lines"),
+      ticks.colour = "black",
+      frame.colour = "black"
+    )
+  )
+}
+
+clean_theme <- theme_bw(base_size = font_size) +
+  theme(
+    plot.title = element_text(hjust = 0.5, size = font_size),
+    axis.title = element_text(size = font_size),
+    axis.text = element_text(size = font_size - 2),
+    legend.title = element_text(size = font_size),
+    legend.text = element_text(size = font_size - 2)
+  )
+
+# ------- 图1：tree_cover × CHM
+contour_data1 <- merged_data %>%
+  select(tree_cover, CHM, LST) %>%
+  na.omit() %>%
+  filter(tree_cover >= 0,tree_cover<= 0.5, CHM >= 0, CHM <= 15)
+
+
+interp_result1 <- with(contour_data1, interp(x = tree_cover, y = CHM, z = LST,
+                                             nx = 150, ny = 150, duplicate = "mean"))
+interp_df1 <- expand.grid(tree_cover = interp_result1$x, CHM = interp_result1$y)
+smooth_z1 <- image.smooth(matrix(interp_result1$z, nrow = length(interp_result1$x),
+                                 ncol = length(interp_result1$y)), theta = 5)$z
+interp_df1$LST <- as.vector(smooth_z1)
+interp_df1 <- interp_df1 %>% filter(!is.na(LST))
+
+# 修改坐标轴间隔
+p1 <- ggplot(interp_df1, aes(x = tree_cover, y = CHM, fill = LST)) +
+  geom_raster(interpolate = TRUE) +
+  geom_contour(aes(z = LST), color = "white", size = 0.3) +
+  create_fill_scale(interp_df1) + clean_theme +
+  labs(title = "(a) Effect of Tree Cover & CHM on LST",
+       x = "Tree Cover Ratio (%)", y = "Canopy Height Model (m)") +
+  scale_x_continuous(breaks = seq(0, 100, by = 10)) +  # 设置x轴的刻度间隔
+  scale_y_continuous(breaks = seq(0, 20, by = 2))    # 设置y轴的刻度间隔
+
+# ------- 保存 PDF（带字体设置）
+ggsave(
+  filename = "D:/HuaweiMoveData/Users/曾诗涵/Desktop/xyznew/Fig_tree_cover × CHM.pdf",
+  plot = p1,
+  width = 20,
+  height = 10,
+  units = "in",
+  device = cairo_pdf,
+  family = "Times New Roman"
+)
+
+
+
+
+library(ggplot2)
+library(dplyr)
+library(akima)
+library(fields)
+library(RColorBrewer)
+library(patchwork)      
+library(extrafont)      
+
+# 可视化统一参数
+font_size <- 22
+create_fill_scale <- function(data) {
+  scale_fill_gradientn(
+    colors = rev(brewer.pal(11, "RdYlBu")),
+    limits = range(data$LST, na.rm = TRUE),
+    name = "LST (°C)",
+    na.value = "white",
+    guide = guide_colorbar(
+      barheight = unit(16, "lines"),
+      barwidth = unit(1, "lines"),
+      ticks.colour = "black",
+      frame.colour = "black"
+    )
+  )
+}
+
+clean_theme <- theme_bw(base_size = font_size) +
+  theme(
+    plot.title = element_text(hjust = 0.5, size = font_size),
+    axis.title = element_text(size = font_size),
+    axis.text = element_text(size = font_size - 2),
+    legend.title = element_text(size = font_size),
+    legend.text = element_text(size = font_size - 2)
+  )
+
+# ------- 图1：Tree coverage × Tree Gini
+contour_data1 <- merged_data %>%
+  select(tree_cover, Tree_Gini, LST) %>%  # 改为Tree_Gini
+  na.omit() %>%
+  filter(tree_cover >= 0, tree_cover <= 0.5,  # 调整tree_cover范围为0-0.5
+         Tree_Gini >= 0, Tree_Gini <= 0.5)    # Tree Gini范围0-0.5
+
+
+interp_result1 <- with(contour_data1, interp(x = tree_cover, y = Tree_Gini, z = LST,  # y改为Tree_Gini
+                                             nx = 150, ny = 150, duplicate = "mean"))
+interp_df1 <- expand.grid(tree_cover = interp_result1$x, Tree_Gini = interp_result1$y)  # 改为Tree_Gini
+smooth_z1 <- image.smooth(matrix(interp_result1$z, nrow = length(interp_result1$x),
+                                 ncol = length(interp_result1$y)), theta = 5)$z
+interp_df1$LST <- as.vector(smooth_z1)
+interp_df1 <- interp_df1 %>% filter(!is.na(LST))
+
+# 修改坐标轴间隔
+p1 <- ggplot(interp_df1, aes(x = tree_cover, y = Tree_Gini, fill = LST)) +  # y改为Tree_Gini
+  geom_raster(interpolate = TRUE) +
+  geom_contour(aes(z = LST), color = "white", size = 0.3) +
+  create_fill_scale(interp_df1) + clean_theme +
+  labs(title = "(a) Effect of Tree Coverage & Tree Gini on LST",  # 更新标题
+       x = "Tree coverage", y = "Tree Gini") +  # 更新坐标轴标签
+  scale_x_continuous(breaks = seq(0, 0.5, by = 0.1)) +  # 调整x轴刻度间隔
+  scale_y_continuous(breaks = seq(0, 0.5, by = 0.1))    # 调整y轴刻度间隔
+
+# ------- 保存 PDF（带字体设置）
+ggsave(
+  filename = "D:/HuaweiMoveData/Users/曾诗涵/Desktop/xyznew/Fig_tree_coverage × Tree_Gini.pdf",  # 更新文件名
+  plot = p1,
+  width = 20,
+  height = 10,
+  units = "in",
+  device = cairo_pdf,
+  family = "Times New Roman"
+)
