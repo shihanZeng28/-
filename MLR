@@ -1,0 +1,211 @@
+##########################################
+##########################################
+# 加载必要的包
+library(dplyr)
+library(lmtest)
+library(sandwich)
+library(car)
+library(ggplot2)
+library(lfe)
+library(ineq)
+library(margins)
+library(reshape2)
+library(scales)
+library(grid)
+library(akima)
+# library(extrafont)
+# font_import() # 导入所有系统字体（首次使用时运行）
+# loadfonts(device = "win")
+# loadfonts(device = "pdf")
+
+##########################################
+# 一、数据导入与整理
+tree_cover <- read.csv("D:/HuaweiMoveData/Users/曾诗涵/Desktop/randomdata/treecover3.csv")
+tree_gini<- read.csv("D:/HuaweiMoveData/Users/曾诗涵/Desktop/randomdata/treegini3.csv")
+CHM<- read.csv("D:/HuaweiMoveData/Users/曾诗涵/Desktop/randomdata/CHM2.csv")
+grass_cover <- read.csv("D:/HuaweiMoveData/Users/曾诗涵/Desktop/randomdata/grasscover3.csv")
+BH <- read.csv("D:/HuaweiMoveData/Users/曾诗涵/Desktop/randomdata/BH.csv")
+BS <- read.csv("D:/HuaweiMoveData/Users/曾诗涵/Desktop/randomdata/BS.CSV")
+DEM <- read.csv("D:/HuaweiMoveData/Users/曾诗涵/Desktop/randomdata/DEM.csv")
+MR <- read.csv("D:/HuaweiMoveData/Users/曾诗涵/Desktop/randomdata/MR.csv")
+PSW <- read.csv("D:/HuaweiMoveData/Users/曾诗涵/Desktop/randomdata/PSW.csv")
+RD <- read.csv("D:/HuaweiMoveData/Users/曾诗涵/Desktop/randomdata/RD.csv")
+PD <- read.csv("D:/HuaweiMoveData/Users/曾诗涵/Desktop/randomdata/PD.csv")
+NLD <- read.csv("D:/HuaweiMoveData/Users/曾诗涵/Desktop/randomdata/nightlights.csv")
+GAIA <- read.csv("D:/HuaweiMoveData/Users/曾诗涵/Desktop/randomdata/GAIA.csv")
+MOD <- read.csv("D:/HuaweiMoveData/Users/曾诗涵/Desktop/randomdata/MOD.csv")
+FVC <- read.csv("D:/HuaweiMoveData/Users/曾诗涵/Desktop/randomdata/FVC.csv")
+LCZ<- read.csv("D:/HuaweiMoveData/Users/曾诗涵/Desktop/randomdata/LCZ.csv")
+TS<- read.csv("D:/HuaweiMoveData/Users/曾诗涵/Desktop/randomdata/toushui3.csv")
+RZ<- read.csv("D:/HuaweiMoveData/Users/曾诗涵/Desktop/randomdata/RZ.csv")
+LST_20210719 <- read.csv("D:/HuaweiMoveData/Users/曾诗涵/Desktop/randomdata/LST2020.csv")
+
+# 加载必要的包
+library(dplyr)
+
+# 改列名
+LST_20210719 <- rename(LST_20210719, LST = grid_code)
+tree_cover <- rename(tree_cover, tree_cover = grid_code)
+tree_gini <- rename(tree_gini, tree_gini = grid_code)
+CHM <- rename(CHM, CHM = grid_code)
+grass_cover <- rename(grass_cover, grass_cover = grid_code)
+BH <- rename(BH, BH = grid_code)
+BS <- rename(BS, BS = grid_code)
+DEM <- rename(DEM, DEM = grid_code)
+MR <- rename(MR, MR = grid_code)
+PSW <- rename(PSW, PSW = grid_code)
+RD <- rename(RD, RD = grid_code)
+PD <- rename(PD, PD = grid_code)
+NLD <- rename(NLD, NLD = grid_code)
+GAIA <- rename(GAIA, GAIA = grid_code)
+MOD <- rename(MOD, MOD = grid_code)
+LCZ <- rename(LCZ, LCZ = grid_code)
+TS <- rename(TS, TS = grid_code)
+RZ <- rename(RZ, RZ = grid_code)
+FVC <- rename(FVC , FVC  = grid_code)
+# 提取坐标信息
+coord_info <- UGS[, c("pointid", "POINT_X", "POINT_Y")]
+
+# 初始化 merged_data 为坐标信息
+merged_data <- coord_info
+
+# 合并其他数据
+merged_data <- merge(merged_data, tree_cover[, c("pointid", "tree_cover")], by = "pointid", all = FALSE)
+merged_data <- merge(merged_data, tree_gini[, c("pointid", "tree_gini")], by = "pointid", all = FALSE)
+merged_data <- merge(merged_data, CHM[, c("pointid", "CHM")], by = "pointid", all = FALSE)
+merged_data <- merge(merged_data, grass_cover[, c("pointid", "grass_cover")], by = "pointid", all = FALSE)
+merged_data <- merge(merged_data, BH[, c("pointid", "BH")], by = "pointid", all = FALSE)
+merged_data <- merge(merged_data, BS[, c("pointid", "BS")], by = "pointid", all = FALSE)
+merged_data <- merge(merged_data, DEM[, c("pointid", "DEM")], by = "pointid", all = FALSE)
+merged_data <- merge(merged_data, MR[, c("pointid", "MR")], by = "pointid", all = FALSE)
+merged_data <- merge(merged_data, PSW[, c("pointid", "PSW")], by = "pointid", all = FALSE)
+merged_data <- merge(merged_data, RD[, c("pointid", "RD")], by = "pointid", all = FALSE)
+merged_data <- merge(merged_data, PD[, c("pointid", "PD")], by = "pointid", all = FALSE)
+merged_data <- merge(merged_data, NLD[, c("pointid", "NLD")], by = "pointid", all = FALSE)
+merged_data <- merge(merged_data, GAIA[, c("pointid", "GAIA")], by = "pointid", all = FALSE)
+merged_data <- merge(merged_data, MOD[, c("pointid", "MOD")], by = "pointid", all = FALSE)
+merged_data <- merge(merged_data,FVC[, c("pointid", "FVC")], by = "pointid", all = FALSE)
+merged_data <- merge(merged_data,LCZ[, c("pointid", "LCZ")], by = "pointid", all = FALSE)
+merged_data <- merge(merged_data,TS[, c("pointid", "TS")], by = "pointid", all = FALSE)
+merged_data <- merge(merged_data,RZ[, c("pointid", "RZ")], by = "pointid", all = FALSE)
+merged_data <- merge(merged_data, LST_20210719[, c("pointid_1", "LST")], by.x = "pointid", by.y = "pointid_1", all.x = TRUE)
+
+# 确保合并过程成功
+head(merged_data)
+
+##########################################
+# 二、清洗数据并计算 VIF
+##########################################
+
+library(dplyr)
+library(car)  # 包含 vif() 函数
+
+# 删除 POINT_X 和 POINT_Y 列
+merged_data <- merged_data %>%
+  select(-POINT_X, -POINT_Y)
+
+# 构建线性回归模型
+vif_model2 <- lm(LST ~ ., data = merged_data)
+
+# 计算 VIF 值
+vif_values <- vif(vif_model2)
+print(vif_values)
+
+
+##########################################
+# 三、回归分析
+
+# 1. 变量描述统计
+merged_data %>%
+  summarise(across(everything(), list(mean = mean, sd = sd), .names = "{.col}_{.fn}"))
+
+# 2. 相关性矩阵图
+cor_matrix <- cor(merged_data[, !(names(merged_data) %in% "LST")], use = "pairwise.complete.obs")
+cor_melted <- melt(cor_matrix) %>%
+  mutate(
+    Var1 = factor(Var1, levels = rownames(cor_matrix)),
+    Var2 = factor(Var2, levels = colnames(cor_matrix)),
+    type = ifelse(as.numeric(Var1) < as.numeric(Var2), "upper",
+                  ifelse(as.numeric(Var1) > as.numeric(Var2), "lower", "diag"))
+  )
+
+custom_palette <- c("#2166AC", "#67A9CF", "#F7F7F7", "#EF8A62", "#B2182B")
+
+p <- ggplot(subset(cor_melted, type == "upper"), aes(x = Var2, y = Var1, fill = value)) +
+  geom_tile(color = "white") +
+  geom_text(aes(label = round(value, 2)), size = 3.5, color = "black", fontface = "bold", family = "Times New Roman") +
+  scale_fill_gradientn(colors = custom_palette, limits = c(-1, 1)) +
+  scale_y_discrete(position = "right") +
+  theme_minimal(base_family = "Times New Roman", base_size = 10) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, face = "bold")) +
+  coord_fixed(ratio = 0.85)
+
+
+
+# 基础模型：树木覆盖率对地表温度的影响
+model_1 <- lm(LST ~ tree_cover+ grass_cover , data = merged_data)
+summary(model_1)
+
+# 添加城市建筑特征：建筑覆盖率和建筑高度对地表温度的影响
+model_2 <- lm(LST ~ tree_cover + grass_cover+BH + BS, data = merged_data)
+summary(model_2)
+
+# 添加地表环境特征：高程、地表反照率等因素对地表温度的影响
+model_3 <- lm(LST ~ tree_cover + grass_cover + BH + BS + DEM + MR + PSW, data = merged_data)
+summary(model_3)
+
+# 最终完整模型：加入所有变量进行分析
+model_4_final <- lm(LST ~ tree_cover + grass_cover + BH + BS + DEM + MR + PSW+ RD + PD + NLD , data = merged_data)
+summary(model_4_final)
+vif(model_4_final)
+
+library(dplyr)
+library(ggplot2)
+library(margins)
+
+# 假设 merged_data_clean 是已经清理好的数据集
+# 将所有交互项列出并按优先级进行建模
+
+# 1️⃣ 绿地 × 结构性指标（高度 / 不均衡）
+
+# 构建包含 tree_cover 和  tree_gini 交互项，以及 grass_cover 变量的回归模型
+model <- lm(LST ~ tree_cover*tree_gini+grass_cover +BH+ BS + DEM + MR + PSW + RD + PD + NLD, data = merged_data)
+summary(model)
+model <- lm(LST ~  tree_cover * grass_cover  +BS+ BH + DEM + MR+ PSW + RD + PD + NLD, data = merged_data)
+summary(model)
+
+
+model <- lm(LST ~  tree_cover * CHM +grass_cover +BS+ BH + DEM + MR+ PSW + RD + PD + NLD, data = merged_data)
+summary(model)
+
+##################################建筑物
+
+
+model <- lm(LST ~ grass_cover+tree_cover * BS +BH+ DEM + MR + PSW+ RD + PD + NLD, data = merged_data)
+summary(model)
+
+model <- lm(LST ~ grass_cover+ tree_cover + tree_cover * BH +BS+ DEM + MR + PSW+ RD + PD + NLD, data = merged_data)
+summary(model)
+######################################################################地表
+model <- lm(LST ~ grass_cover+ tree_cover  *DEM +BS+ BH+ MR  + PSW+ RD + PD + NLD, data = merged_data)
+summary(model)
+
+model <- lm(LST ~ grass_cover+ tree_cover  *MR+BS+ BH+ DEM +  PSW+RD + PD + NLD, data = merged_data)
+summary(model)
+model <- lm(LST ~ grass_cover+ tree_cover  *PSW+BS+ BH+ DEM+RD + PD + NLD, data = merged_data)
+summary(model)
+#####################################################################人类活动
+model <- lm(LST ~ grass_cover+ tree_cover *RD +BS+ BH+ DEM+ PSW+ MR  + PD + NLD, data = merged_data)
+summary(model)
+
+model <- lm(LST ~ grass_cover+ tree_cover *PD +BS+ BH+ DEM+ PSW+ MR  + RD + NLD, data = merged_data)
+summary(model)
+
+model <- lm(LST ~ grass_cover +tree_cover  * NLD +BS+ BH+ PSW+ DEM+ MR  + RD + PD, data = merged_data)
+summary(model)
+
+model <- lm(LST ~  tree_cover * RZ +grass_cover +BS+ CHM+BH + DEM + MR+ PSW + RD + PD + NLD, data = merged_data)
+summary(model)
+
+model <- lm(LST ~ grass_cover  * RZ + tree_cover +BS+ CHM+BH + DEM + MR+ PSW + RD + PD + NLD, data = merged_data)
+summary(model)
