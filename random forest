@@ -1,0 +1,234 @@
+#################################### 载入包 ####################################
+library(randomForest)
+library(caret)
+library(ggplot2)
+library(dplyr)
+
+#################################### 读取数据 ####################################
+
+读取 LST 数据
+library(readr)
+LST_data <- read_csv("D:/HuaweiMoveData/Users/曾诗涵/Desktop/randomdata/mergeddata89.csv",
+locale = locale(encoding = "GBK")) # 或者改成 UTF-8
+
+去除缺失值
+LST_data <- na.omit(LST_data)
+
+删除 ID 列（如果存在）
+if (colnames(LST_data)[1] == "ID") {
+LST_data <- LST_data[, -1]
+}
+
+设置因变量
+y_var <- "LST"
+
+################################## 训练集/测试集划分 ###############################
+set.seed(123)
+
+划分训练集和测试集
+train_index <- sample(1:nrow(LST_data), 0.8 * nrow(LST_data))
+train_data <- LST_data[train_index, ]
+test_data <- LST_data[-train_index, ]
+
+数据标准化（仅对特征进行标准化，不包括目标变量）
+preproc <- preProcess(train_data[, setdiff(names(train_data), y_var)], method = c("center", "scale"))
+train_data_norm <- train_data
+train_data_norm[, setdiff(names(train_data), y_var)] <- predict(preproc, train_data[, setdiff(names(train_data), y_var)])
+
+test_data_norm <- test_data
+test_data_norm[, setdiff(names(test_data), y_var)] <- predict(preproc, test_data[, setdiff(names(test_data), y_var)])
+
+################################## 模型训练：随机森林 ###############################
+set.seed(123)
+
+训练随机森林模型
+rf_model <- randomForest(
+formula = as.formula(paste(y_var, "~ .")),
+data = train_data_norm,
+ntree = 50,
+mtry = floor(sqrt(ncol(train_data_norm) - 1)),
+importance = TRUE
+)
+
+################################## 预测与评估 ###############################
+
+预测训练集和测试集的结果
+pred_train <- predict(rf_model, newdata = train_data_norm)
+pred_test <- predict(rf_model, newdata = test_data_norm)
+
+计算 R², RMSE, MAE
+r2_train <- 1 - sum((train_data_norm[[y_var]] - pred_train)^2) / sum((train_data_norm[[y_var]] - mean(train_data_norm[[y_var]]))^2)
+r2_test <- 1 - sum((test_data_norm[[y_var]] - pred_test)^2) / sum((test_data_norm[[y_var]] - mean(test_data_norm[[y_var]]))^2)
+
+rmse_train <- sqrt(mean((train_data_norm[[y_var]] - pred_train)^2))
+rmse_test <- sqrt(mean((test_data_norm[[y_var]] - pred_test)^2))
+
+mae_train <- mean(abs(train_data_norm[[y_var]] - pred_train))
+mae_test <- mean(abs(test_data_norm[[y_var]] - pred_test))
+
+输出模型评估结果
+cat("===== 模型评估结果（随机森林） =====\n")
+cat("训练集 R²: ", round(r2_train, 4), "\n")
+cat("测试集 R²: ", round(r2_test, 4), "\n")
+cat("训练集 RMSE:", round(rmse_train, 4), "\n")
+cat("测试集 RMSE:", round(rmse_test, 4), "\n")
+cat("训练集 MAE: ", round(mae_train, 4), "\n")
+cat("测试集 MAE: ", round(mae_test, 4), "\n")
+
+############################################
+
+✅ 模拟 tree_cover < 0.3 → 提升至 0.3 或 TS
+自动图注范围 + 导出 CSV + PDF + SVG
+############################################
+library(dplyr)
+library(ggplot2)
+library(terra)
+library(RColorBrewer)
+
+⚙️ 确保 train_data、preproc、rf_model 已提前定义
+load("rf_model.RData") 或 source("train_model.R")
+1️⃣ 读取数据
+sim_data <- read.csv("D:/HuaweiMoveData/Users/曾诗涵/Desktop/randomdata/mergeddata89.csv")
+sim_data <- na.omit(sim_data)
+
+🚫 过滤 TS = 0（完全不透水）
+sim_data <- sim_data %>% filter(TS > 0)
+cat("过滤后样本数量：", nrow(sim_data), "\n")
+
+2️⃣ 参数设定
+thresholds <- c(0.3)
+const_CHM <- 0.778
+const_GINI <- 0.316
+sim_data$CHM_raw <- const_CHM
+sim_data$tree_gini_raw <- const_GINI
+
+3️⃣ 输出路径准备
+out_dir <- "D:/HuaweiMoveData/Users/曾诗涵/Desktop/randomdata"
+dir.create(out_dir, showWarnings = FALSE)
+
+4️⃣ 情景循环
+for (th in thresholds) {
+cat("\n========================\n")
+cat("情景：tree_cover <", th, " → 提升至 0.3 或 TS\n")
+
+timestamp <- format(Sys.time(), "%Y%m%d_%H%M")
+out_path <- paste0(out_dir, "/sim_tree_toTS_", th, "cooling", timestamp, ".csv")
+out_pdf <- paste0(out_dir, "/lantu_", th, "", timestamp, ".pdf")
+out_svg <- paste0(out_dir, "/lantu", th, "_", timestamp, ".svg")
+
+sim_temp <- sim_data
+low_idx <- which(sim_temp$tree_cover < th)
+n_upgrade <- length(low_idx)
+if (n_upgrade == 0) next
+
+✅ 提升逻辑
+idx_highTS <- low_idx[which(sim_temp$TS[low_idx] >= th)]
+sim_temp$tree_cover[idx_highTS] <- th
+idx_lowTS <- low_idx[which(sim_temp$TS[low_idx] < th)]
+sim_temp$tree_cover[idx_lowTS] <- sim_temp$TS[idx_lowTS]
+
+cat("满足条件的像元：", n_upgrade,
+"，提升至0.3的像元：", length(idx_highTS),
+"，提升至TS的像元：", length(idx_lowTS), "\n")
+
+5️⃣ 标准化
+feature_names <- intersect(names(train_data), names(sim_data))
+sim_temp_scaled <- sim_temp
+sim_data_scaled <- sim_data
+
+sim_temp_scaled_pred <- predict(preproc, sim_temp_scaled[, feature_names])
+sim_temp_scaled[, names(sim_temp_scaled_pred)] <- sim_temp_scaled_pred
+
+sim_data_scaled_pred <- predict(preproc, sim_data_scaled[, feature_names])
+sim_data_scaled[, names(sim_data_scaled_pred)] <- sim_data_scaled_pred
+
+6️⃣ 模拟前后 LST
+LST_before <- predict(rf_model, newdata = sim_data_scaled[, feature_names])
+LST_after <- predict(rf_model, newdata = sim_temp_scaled[, feature_names])
+delta_LST <- LST_after - LST_before
+
+7️⃣ 筛选降温像元（ΔLST ≤ 0）
+delta_upgrade <- delta_LST[low_idx]
+cool_idx <- which(delta_upgrade <= 0)
+if (length(cool_idx) == 0) next
+
+export_idx <- low_idx[cool_idx]
+export_df <- sim_temp[export_idx, c("POINT_X", "POINT_Y", "tree_cover", "TS", "PD")]
+export_df$LST_before <- LST_before[export_idx]
+export_df$LST_after <- LST_after[export_idx]
+export_df$delta_LST <- delta_LST[export_idx]
+
+cat("降温像元数（ΔLST ≤ 0）：", length(cool_idx), "\n")
+cat("平均降温：", round(mean(delta_upgrade[cool_idx]), 3), "°C\n")
+cat("最大降温：", round(min(delta_upgrade[cool_idx]), 3), "°C\n")
+
+#####################################
+
+🌡️ ΔLST 空间分布图（自动图注取值 + 双格式导出）
+#####################################
+delta_df <- data.frame(
+POINT_X = sim_temp$POINT_X,
+POINT_Y = sim_temp$POINT_Y,
+delta_LST = delta_LST
+)
+
+res_val <- 100
+r_template <- rast(
+xmin = min(delta_df$POINT_X),
+xmax = max(delta_df$POINT_X),
+ymin = min(delta_df$POINT_Y),
+ymax = max(delta_df$POINT_Y),
+resolution = res_val
+)
+
+delta_r <- terra::rasterize(delta_df[, c("POINT_X", "POINT_Y")], r_template, delta_df$delta_LST)
+delta_neg <- delta_r
+delta_neg[delta_neg > 0] <- NA
+delta_smooth <- terra::focal(delta_neg, w = matrix(1, 9, 9),
+fun = mean, na.rm = TRUE, fillvalue = NA)
+
+df <- as.data.frame(delta_smooth, xy = TRUE)
+colnames(df) <- c("x", "y", "delta_LST")
+df$delta_LST[!is.finite(df$delta_LST)] <- NA
+
+自动图注取值（2%与98%分位数）：
+q_min <- quantile(df$delta_LST, 0.02, na.rm = TRUE)
+q_max <- quantile(df$delta_LST, 0.98, na.rm = TRUE)
+fill_min <- max(q_min, -3)
+fill_max <- min(q_max, 0)
+cat("🎨 自动色带范围：", round(fill_min, 2), "～", round(fill_max, 2), "\n")
+
+生成绘图对象
+p <- ggplot(df, aes(x = x, y = y, fill = delta_LST)) +
+geom_raster() +
+scale_fill_gradientn(
+colors = c("navy", "blue4", "deepskyblue", "lightblue", "white"),
+limits = c(fill_min, fill_max),
+oob = scales::squish,
+na.value = "white",
+name = bquote(Delta~"LST (°C)"~"[".(round(fill_min,2))",".(round(fill_max,2))"]")
+) +
+labs(title = paste0("ΔLST after Increasing Tree Cover (Threshold = ", th, ")")) +
+theme_void(base_size = 14, base_family = "Times New Roman") +
+theme(
+plot.title = element_text(family = "Times New Roman", face = "bold", hjust = 0.5, size = 16),
+legend.title = element_text(family = "Times New Roman", face = "bold", size = 13),
+legend.text = element_text(family = "Times New Roman", size = 11),
+legend.position = "right"
+) +
+coord_equal()
+
+print(p)
+
+8️⃣ 导出结果
+write.csv(export_df, out_path, row.names = FALSE)
+ggsave(filename = out_pdf, plot = p, width = 8, height = 7, units = "in", device = cairo_pdf)
+ggsave(filename = out_svg, plot = p, width = 8, height = 7, units = "in", device = "svg")
+
+cat("📤 已导出 CSV：", out_path, "\n")
+cat("📄 已导出 PDF：", out_pdf, "\n")
+cat("🖼️ 已导出 SVG：", out_svg, "\n")
+}
+
+cat("\n✅ 模拟完成：tree_cover < 0.3（自动图注 + PDF+SVG 导出）\n")
+
